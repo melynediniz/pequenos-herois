@@ -14,35 +14,35 @@ enum class HeroType(
         primaryColor = Color(0xFF1565C0),
         secondaryColor = Color(0xFFD32F2F),
         accentColor = Color(0xFFFFD600),
-        description = "Capa vermelha nos ombros, emblema no peito e aura heroica"
+        description = "Máscara com estrela azul/vermelha, capa vermelha e emblema"
     ),
     SPIDERMAN(
         displayName = "Homem-Aranha",
         primaryColor = Color(0xFFD50000),
         secondaryColor = Color(0xFF1565C0),
         accentColor = Color(0xFFFFFFFF),
-        description = "Óculos/antifaz vermelho e azul + luvas de aranha nas mãos"
+        description = "Máscara azul e vermelha com raios + luvas de aranha"
     ),
     SPIDEY(
         displayName = "Spidey",
         primaryColor = Color(0xFFFF1744),
         secondaryColor = Color(0xFF00B0FF),
         accentColor = Color(0xFFFFFFFF),
-        description = "Óculos alegre azul e vermelho + luvas do Spidey"
+        description = "Máscara vermelha e azul com estrelinhas + luvas do Spidey"
     ),
     BATMAN(
         displayName = "Batman",
         primaryColor = Color(0xFF212121),
         secondaryColor = Color(0xFF37474F),
         accentColor = Color(0xFFFFD600),
-        description = "Óculos preto com orelhinhas, capa preta e emblema amarelo"
+        description = "Máscara preta e amarela com asas, capa preta e emblema"
     ),
     HULK(
         displayName = "Hulk",
         primaryColor = Color(0xFF2E7D32),
         secondaryColor = Color(0xFF6A1B9A),
         accentColor = Color(0xFF76FF03),
-        description = "Aura verde heroica e luvas/punhos gigantes verdes"
+        description = "Máscara verde e roxa + aura e punhos gigantes verdes"
     )
 }
 
