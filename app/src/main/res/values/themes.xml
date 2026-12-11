@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.PequenosHerois" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#FF0D1B2A</item>
+        <item name="android:navigationBarColor">#FF0D1B2A</item>
+    </style>
+</resources>
