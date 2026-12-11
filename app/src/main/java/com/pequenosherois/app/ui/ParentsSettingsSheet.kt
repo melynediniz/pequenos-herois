@@ -129,13 +129,13 @@ fun ParentsSettingsSheet(
             )
             PowerToggleRow(
                 title = "Voo com céu azul",
-                subtitle = "Ativa ao esticar os braços abertos ou para cima",
+                subtitle = "Ativa apenas quando levantar os dois braços para cima",
                 checked = settings.powerFlightEnabled,
                 onCheckedChange = { onUpdateSettings(settings.copy(powerFlightEnabled = it)) }
             )
             PowerToggleRow(
                 title = "Ficar grande e musculoso",
-                subtitle = "Braços gigantes e superforça ao fazer muque",
+                subtitle = "Aumenta o tamanho da criança na tela ao fazer muque",
                 checked = settings.powerBigStrongEnabled,
                 onCheckedChange = { onUpdateSettings(settings.copy(powerBigStrongEnabled = it)) }
             )
@@ -147,16 +147,19 @@ fun ParentsSettingsSheet(
             )
 
             Text(
-                text = "Voltar ao normal sem mastigar: ${settings.timeoutMinutes} min",
+                text = "Voltar ao normal sem mastigar: ${formatTimeout(settings.timeoutSeconds)}",
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Color(0xFF90CAF9)
             )
             Slider(
-                value = settings.timeoutMinutes.toFloat(),
-                onValueChange = { onUpdateSettings(settings.copy(timeoutMinutes = it.roundToInt())) },
-                valueRange = 1f..5f,
-                steps = 3
+                value = settings.timeoutSeconds.toFloat(),
+                onValueChange = { raw ->
+                    val snapped = ((raw / 30f).roundToInt() * 30).coerceIn(30, 180)
+                    onUpdateSettings(settings.copy(timeoutSeconds = snapped))
+                },
+                valueRange = 30f..180f,
+                steps = 4
             )
 
             Text(
@@ -232,5 +235,15 @@ private fun PowerToggleRow(
             Text(text = subtitle, color = Color(0xFFB0BEC5), fontSize = 12.sp)
         }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+private fun formatTimeout(seconds: Int): String {
+    val mins = seconds / 60
+    val secs = seconds % 60
+    return when {
+        mins == 0 -> "${secs}s"
+        secs == 0 -> "$mins min"
+        else -> "$mins min ${secs}s"
     }
 }

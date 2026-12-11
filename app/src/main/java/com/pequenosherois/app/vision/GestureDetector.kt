@@ -92,17 +92,13 @@ class GestureDetector {
         val isFlexingGreen = settings.powerMuscleGreenEnabled && muscleActive
         val isBigStrong = settings.powerBigStrongEnabled && muscleActive
 
-        // 3. VOO (Ceu Azul): bracos esticados para cima ou abertos para os lados
+        // 3. VOO (Ceu Azul): ativa APENAS quando os dois bracos estiverem levantados para cima!
         var flyingNow = false
         if (settings.powerFlightEnabled && !flexingNow) {
-            val leftUp = ls != null && lw != null && lw.y < ls.y - shoulderWidth * 0.55f
-            val rightUp = rs != null && rw != null && rw.y < rs.y - shoulderWidth * 0.55f
-            val armsWide = ls != null && rs != null && lw != null && rw != null &&
-                abs(lw.x - rw.x) > shoulderWidth * 2.10f &&
-                abs(lw.y - ls.y) < shoulderWidth * 0.90f &&
-                abs(rw.y - rs.y) < shoulderWidth * 0.90f
+            val leftUp = ls != null && lw != null && lw.y < ls.y - shoulderWidth * 0.45f
+            val rightUp = rs != null && rw != null && rw.y < rs.y - shoulderWidth * 0.45f
 
-            if ((leftUp && rightUp) || armsWide) {
+            if (leftUp && rightUp) {
                 flyingNow = true
                 lastFlightMs = nowMs
             }

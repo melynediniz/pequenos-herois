@@ -7,7 +7,7 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -97,16 +97,27 @@ fun CameraHeroScreen() {
         }
     }
 
-    val timeoutMs = settings.timeoutMinutes * 60_000L
+    val timeoutMs = settings.timeoutSeconds * 1_000L
     val remainingMs = (timeoutMs - (nowMs - lastHeroActivationMs)).coerceAtLeast(0L)
     val isHeroModeActive = lastHeroActivationMs > 0L && remainingMs > 0L
     val energyFraction = if (isHeroModeActive) (remainingMs.toFloat() / timeoutMs.toFloat()).coerceIn(0f, 1f) else 0f
 
-    // Efeito de crescimento suave quando o poder "Ficar grande e musculoso" ativa!
-    val bigScale by animateFloatAsState(
-        targetValue = if (isHeroModeActive && frameState.activePowers.isBigStrong) 1.18f else 1.0f,
-        animationSpec = tween(durationMillis = 350),
-        label = "bigScale"
+    // Distorcao de "ficar grande e musculoso": alarga bastante na horizontal + cresce + perspectiva 3D!
+    val isBigActive = isHeroModeActive && frameState.activePowers.isBigStrong
+    val strongScaleX by animateFloatAsState(
+        targetValue = if (isBigActive) 1.48f else 1.0f,
+        animationSpec = spring(dampingRatio = 0.48f, stiffness = 220f),
+        label = "strongScaleX"
+    )
+    val strongScaleY by animateFloatAsState(
+        targetValue = if (isBigActive) 1.24f else 1.0f,
+        animationSpec = spring(dampingRatio = 0.48f, stiffness = 220f),
+        label = "strongScaleY"
+    )
+    val strongTiltX by animateFloatAsState(
+        targetValue = if (isBigActive) -7f else 0f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 220f),
+        label = "strongTiltX"
     )
 
     val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
@@ -115,7 +126,7 @@ fun CameraHeroScreen() {
             context = context,
             getSettings = { settings },
             isHeroModeActive = {
-                val currentTimeout = settings.timeoutMinutes * 60_000L
+                val currentTimeout = settings.timeoutSeconds * 1_000L
                 lastHeroActivationMs > 0L && (System.currentTimeMillis() - lastHeroActivationMs) < currentTimeout
             },
             onFrameAnalyzed = { newState ->
@@ -141,7 +152,7 @@ fun CameraHeroScreen() {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer(scaleX = bigScale, scaleY = bigScale)
+                .graphicsLayer(scaleX = strongScaleX, scaleY = strongScaleY, rotationX = strongTiltX)
         ) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),

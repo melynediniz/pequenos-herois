@@ -58,19 +58,22 @@ fun HeroOverlayCanvas(
     val supermanMask = ImageBitmap.imageResource(id = R.drawable.mask_superman)
     val batmanMask = ImageBitmap.imageResource(id = R.drawable.mask_batman)
     val spideyMask = ImageBitmap.imageResource(id = R.drawable.mask_spidey)
+    val capMask = ImageBitmap.imageResource(id = R.drawable.mask_cap)
     val hulkMask = ImageBitmap.imageResource(id = R.drawable.mask_hulk)
     val spidermanMask = ImageBitmap.imageResource(id = R.drawable.mask_spiderman)
 
-    // Luvas reais recortadas (Hulk e Homem-Aranha/Spidey)
+    // Luvas reais recortadas e Escudo do Cap
     val hulkGloveLeft = ImageBitmap.imageResource(id = R.drawable.glove_hulk_left)
     val hulkGloveRight = ImageBitmap.imageResource(id = R.drawable.glove_hulk_right)
     val spiderGloveLeft = ImageBitmap.imageResource(id = R.drawable.glove_spider_left)
     val spiderGloveRight = ImageBitmap.imageResource(id = R.drawable.glove_spider_right)
+    val capShield = ImageBitmap.imageResource(id = R.drawable.shield_cap)
 
     val activeMaskSpec = when (selectedHero) {
         HeroType.SUPERMAN -> MaskSpec(supermanMask, eyeSpanFraction = 0.474f, eyeYFraction = 0.669f)
         HeroType.BATMAN -> MaskSpec(batmanMask, eyeSpanFraction = 0.448f, eyeYFraction = 0.588f)
-        HeroType.SPIDEY -> MaskSpec(spideyMask, eyeSpanFraction = 0.453f, eyeYFraction = 0.568f)
+        HeroType.SPIDEY -> MaskSpec(spideyMask, eyeSpanFraction = 0.383f, eyeYFraction = 0.675f)
+        HeroType.CAP -> MaskSpec(capMask, eyeSpanFraction = 0.467f, eyeYFraction = 0.476f)
         HeroType.HULK -> MaskSpec(hulkMask, eyeSpanFraction = 0.375f, eyeYFraction = 0.503f)
         HeroType.SPIDERMAN -> MaskSpec(spidermanMask, eyeSpanFraction = 0.442f, eyeYFraction = 0.556f)
     }
@@ -110,7 +113,7 @@ fun HeroOverlayCanvas(
         val pose = frameState.pose
         val hands = frameState.hands
 
-        // 1. CEU AZUL E NUVENS (Voo)
+        // 1. CEU AZUL E NUVENS (Voo - somente bracos levantados)
         if (powers.isFlying) {
             drawBlueSkyFlightEffect(animPhase)
         }
@@ -120,7 +123,7 @@ fun HeroOverlayCanvas(
             drawHeroCape(face, pose, mapper, selectedHero, animPhase)
         }
 
-        // 3. MASCARA ILUSTRADA NOS OLHOS + EMBLEMAS (rosto, olhos e boca sempre visiveis!)
+        // 3. MASCARA ILUSTRADA NOS OLHOS + EMBLEMAS (sem estrelinhas na aura!)
         if (face != null) {
             if (selectedHero == HeroType.HULK || powers.isFlexingGreen) {
                 drawHulkFriendlyAura(face, mapper, pulse)
@@ -133,46 +136,37 @@ fun HeroOverlayCanvas(
                 HeroType.BATMAN -> drawBatmanChestEmblem(face, pose, mapper)
                 else -> Unit
             }
-
-            if (frameState.isChewingNow) {
-                drawChewingSparkles(face, mapper, animPhase, selectedHero.accentColor)
-            }
         }
 
-        // 4. LUVAS NAS MAOS (nunca no Batman!)
-        // - Super forca (Ficar verde / Ficar grande e musculoso) ou Hulk -> Luvas/punhos verdes do Hulk
-        // - Homem-Aranha e Spidey -> Luvas vermelhas e pretas de aranha
-        val isSuperStrengthActive = powers.isFlexingGreen || powers.isBigStrong
-        if (selectedHero != HeroType.BATMAN) {
-            when {
-                isSuperStrengthActive || selectedHero == HeroType.HULK -> {
-                    drawHeroGloveBitmaps(
-                        hands = hands,
-                        pose = pose,
-                        mapper = mapper,
-                        leftBitmap = hulkGloveLeft,
-                        rightBitmap = hulkGloveRight,
-                        scaleMultiplier = if (isSuperStrengthActive) 2.55f * pulse else 2.15f,
-                        showPowerRings = isSuperStrengthActive,
-                        ringColor = Color(0xFF76FF03),
-                        pulse = pulse
-                    )
-                }
-                selectedHero == HeroType.SPIDERMAN || selectedHero == HeroType.SPIDEY -> {
-                    drawHeroGloveBitmaps(
-                        hands = hands,
-                        pose = pose,
-                        mapper = mapper,
-                        leftBitmap = spiderGloveLeft,
-                        rightBitmap = spiderGloveRight,
-                        scaleMultiplier = 2.05f,
-                        showPowerRings = false,
-                        ringColor = Color.Transparent,
-                        pulse = 1f
-                    )
-                }
-                else -> Unit
+        // 4. ACESSORIOS DE MAO POR HEROI (o poder "Ficar forte" NAO adiciona mao/luva!)
+        when (selectedHero) {
+            HeroType.SPIDERMAN, HeroType.SPIDEY -> {
+                drawHeroGloveBitmaps(
+                    hands = hands,
+                    mapper = mapper,
+                    leftBitmap = spiderGloveLeft,
+                    rightBitmap = spiderGloveRight,
+                    handScaleFactor = 1.32f
+                )
             }
+            HeroType.HULK -> {
+                drawHeroGloveBitmaps(
+                    hands = hands,
+                    mapper = mapper,
+                    leftBitmap = hulkGloveLeft,
+                    rightBitmap = hulkGloveRight,
+                    handScaleFactor = 1.35f
+                )
+            }
+            HeroType.CAP -> {
+                // Escudo do Cap na mao: 2x o tamanho real da mao identificada!
+                drawCapShieldOnHands(
+                    hands = hands,
+                    mapper = mapper,
+                    shieldBitmap = capShield
+                )
+            }
+            HeroType.SUPERMAN, HeroType.BATMAN -> Unit
         }
 
         // 5. TEIA LANCADA NA DIRECAO DA CAMERA (apenas com gesto de "rock")
@@ -211,7 +205,7 @@ private class CoordinateMapper(
         )
     }
 
-    fun scaleDistance(normDist: Float): Float = normDist * scaledW
+    fun scaleHandSize(normSize: Float): Float = normSize * max(scaledW, scaledH)
 }
 
 private fun DrawScope.drawBitmapHeroMask(
@@ -246,105 +240,64 @@ private fun DrawScope.drawBitmapHeroMask(
 }
 
 /**
- * Desenha as luvas reais (Hulk ou Homem-Aranha/Spidey) acompanhando as maos da crianca.
- * Usa HandLandmarker para encaixe preciso e cai para os pulsos do PoseLandmarker quando
- * a crianca fecha o punho ou faz muque mais distante da camera.
+ * Desenha as luvas no tamanho real (1:1) da mao identificada pelo app (do pulso ate a ponta dos dedos).
  */
 private fun DrawScope.drawHeroGloveBitmaps(
     hands: List<HandTrackingData>,
-    pose: PoseTrackingData?,
     mapper: CoordinateMapper,
     leftBitmap: ImageBitmap,
     rightBitmap: ImageBitmap,
-    scaleMultiplier: Float,
-    showPowerRings: Boolean,
-    ringColor: Color,
-    pulse: Float
+    handScaleFactor: Float
 ) {
-    if (hands.isNotEmpty()) {
-        hands.forEach { hand ->
-            val palm = mapper.map(hand.palmCenter)
-            val wrist = mapper.map(hand.wrist)
-            val isLeftSide = hand.palmCenter.x < 0.5f
-            val bmp = if (isLeftSide) leftBitmap else rightBitmap
+    hands.forEach { hand ->
+        val palm = mapper.map(hand.palmCenter)
+        val wrist = mapper.map(hand.wrist)
+        val isLeftSide = hand.palmCenter.x < 0.5f
+        val bmp = if (isLeftSide) leftBitmap else rightBitmap
 
-            val rawAngle = Math.toDegrees(
-                atan2((palm.y - wrist.y).toDouble(), (palm.x - wrist.x).toDouble())
-            ).toFloat() + 90f
+        val rawAngle = Math.toDegrees(
+            atan2((palm.y - wrist.y).toDouble(), (palm.x - wrist.x).toDouble())
+        ).toFloat() + 90f
 
-            val baseHeight = mapper.scaleDistance(hand.handRadius).coerceIn(55f, 175f) * scaleMultiplier
-            val aspect = bmp.width.toFloat() / bmp.height.toFloat().coerceAtLeast(1f)
-            val dstW = (baseHeight * aspect).roundToInt().coerceAtLeast(1)
-            val dstH = baseHeight.roundToInt().coerceAtLeast(1)
+        val realHandPx = mapper.scaleHandSize(hand.fullHandSize).coerceIn(110f, size.height * 0.72f)
+        val dstH = (realHandPx * handScaleFactor).roundToInt().coerceAtLeast(1)
+        val aspect = bmp.width.toFloat() / bmp.height.toFloat().coerceAtLeast(1f)
+        val dstW = (dstH * aspect).roundToInt().coerceAtLeast(1)
 
-            // Ancora o centro da palma um pouco acima do meio da luva (punho fica no pulso)
-            val dstLeft = (palm.x - dstW / 2f).roundToInt()
-            val dstTop = (palm.y - dstH * 0.44f).roundToInt()
+        val dstLeft = (palm.x - dstW / 2f).roundToInt()
+        val dstTop = (palm.y - dstH * 0.45f).roundToInt()
 
-            if (showPowerRings) {
-                drawCircle(
-                    color = ringColor.copy(alpha = 0.55f),
-                    radius = dstW * 0.62f * pulse,
-                    center = palm,
-                    style = Stroke(width = 7f)
-                )
-            }
-
-            rotate(degrees = rawAngle, pivot = palm) {
-                drawImage(
-                    image = bmp,
-                    dstOffset = IntOffset(dstLeft, dstTop),
-                    dstSize = IntSize(dstW, dstH)
-                )
-            }
-        }
-    } else if (pose != null && showPowerRings) {
-        // Fallback: durante o muque/super forca, garante as luvas do Hulk nos pulsos mesmo com punho fechado
-        val shoulderWidth = if (pose.leftShoulder != null && pose.rightShoulder != null) {
-            val ls = mapper.map(pose.leftShoulder)
-            val rs = mapper.map(pose.rightShoulder)
-            hypot((rs.x - ls.x).toDouble(), (rs.y - ls.y).toDouble()).toFloat().coerceIn(110f, 340f)
-        } else {
-            190f
-        }
-
-        val wristEntries = listOfNotNull(
-            pose.leftWrist?.let { Triple(it, pose.leftElbow, true) },
-            pose.rightWrist?.let { Triple(it, pose.rightElbow, false) }
-        )
-
-        wristEntries.forEach { (wristPt, elbowPt, isLeftPose) ->
-            val wrist = mapper.map(wristPt)
-            val bmp = if (wristPt.x < 0.5f) leftBitmap else rightBitmap
-            val angleDeg = if (elbowPt != null) {
-                val elbow = mapper.map(elbowPt)
-                Math.toDegrees(atan2((wrist.y - elbow.y).toDouble(), (wrist.x - elbow.x).toDouble())).toFloat() + 90f
-            } else {
-                if (isLeftPose) -12f else 12f
-            }
-
-            val dstH = (shoulderWidth * 0.92f * pulse).roundToInt().coerceAtLeast(1)
-            val aspect = bmp.width.toFloat() / bmp.height.toFloat().coerceAtLeast(1f)
-            val dstW = (dstH * aspect).roundToInt().coerceAtLeast(1)
-
-            val dstLeft = (wrist.x - dstW / 2f).roundToInt()
-            val dstTop = (wrist.y - dstH * 0.55f).roundToInt()
-
-            drawCircle(
-                color = ringColor.copy(alpha = 0.55f),
-                radius = dstW * 0.62f * pulse,
-                center = wrist,
-                style = Stroke(width = 7f)
+        rotate(degrees = rawAngle, pivot = palm) {
+            drawImage(
+                image = bmp,
+                dstOffset = IntOffset(dstLeft, dstTop),
+                dstSize = IntSize(dstW, dstH)
             )
-
-            rotate(degrees = angleDeg, pivot = wrist) {
-                drawImage(
-                    image = bmp,
-                    dstOffset = IntOffset(dstLeft, dstTop),
-                    dstSize = IntSize(dstW, dstH)
-                )
-            }
         }
+    }
+}
+
+/**
+ * Desenha o escudo do Cap na mao identificada, com diametro = 2x o tamanho real da mao!
+ */
+private fun DrawScope.drawCapShieldOnHands(
+    hands: List<HandTrackingData>,
+    mapper: CoordinateMapper,
+    shieldBitmap: ImageBitmap
+) {
+    hands.forEach { hand ->
+        val palm = mapper.map(hand.palmCenter)
+        val realHandPx = mapper.scaleHandSize(hand.fullHandSize).coerceIn(110f, size.height * 0.45f)
+        val shieldDiameter = (realHandPx * 2.0f).roundToInt().coerceAtLeast(1)
+
+        val dstLeft = (palm.x - shieldDiameter / 2f).roundToInt()
+        val dstTop = (palm.y - shieldDiameter / 2f).roundToInt()
+
+        drawImage(
+            image = shieldBitmap,
+            dstOffset = IntOffset(dstLeft, dstTop),
+            dstSize = IntSize(shieldDiameter, shieldDiameter)
+        )
     }
 }
 
@@ -518,6 +471,7 @@ private fun DrawScope.drawHeroCape(
     val capeColor = when (hero) {
         HeroType.BATMAN -> Color(0xDD1A1A1A)
         HeroType.HULK -> Color(0xAA6A1B9A)
+        HeroType.CAP -> Color(0xBB1E4E9A)
         HeroType.SPIDERMAN, HeroType.SPIDEY -> Color(0xBBD50000)
         HeroType.SUPERMAN -> Color(0xDDD32F2F)
     }
@@ -651,25 +605,4 @@ private fun DrawScope.drawHulkFriendlyAura(
         radius = faceWidth * 1.15f * pulse,
         center = center
     )
-}
-
-private fun DrawScope.drawChewingSparkles(
-    face: FaceTrackingData,
-    mapper: CoordinateMapper,
-    animPhase: Float,
-    color: Color
-) {
-    val forehead = mapper.map(face.forehead)
-    val leftCheek = mapper.map(face.leftCheek)
-    val rightCheek = mapper.map(face.rightCheek)
-    val faceWidth = hypot((rightCheek.x - leftCheek.x).toDouble(), (rightCheek.y - leftCheek.y).toDouble()).toFloat()
-
-    for (i in 0 until 6) {
-        val angle = (animPhase * 2f * Math.PI) + (i * Math.PI / 3.0)
-        val radius = faceWidth * 0.88f
-        val x = forehead.x + (cos(angle) * radius).toFloat()
-        val y = forehead.y + (sin(angle) * radius * 0.55f).toFloat()
-        drawCircle(color = color, radius = 10f, center = Offset(x, y))
-        drawCircle(color = Color.White, radius = 5f, center = Offset(x, y))
-    }
 }

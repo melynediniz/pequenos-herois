@@ -241,12 +241,27 @@ class VisionAnalyzer(
             (lm[0].x() + lm[5].x() + lm[9].x() + lm[13].x() + lm[17].x()) / 5f,
             (lm[0].y() + lm[5].y() + lm[9].y() + lm[13].y() + lm[17].y()) / 5f
         )
+        val middleTip = Point2D(lm[12].x(), lm[12].y())
         val indexTip = Point2D(lm[8].x(), lm[8].y())
         val pinkyTip = Point2D(lm[20].x(), lm[20].y())
-        val handRadius = dist(wrist, Point2D(lm[9].x(), lm[9].y())).coerceAtLeast(0.04f)
 
-        // Verifica se indicador (8) e mindinho (20) estao esticados,
-        // e medio (12) + anelar (16) estao dobrados -> gesto de "rock" (Homem-Aranha)
+        // Mede o tamanho REAL completo da mao identificada (do pulso ate a ponta dos dedos / caixa total)
+        var minX = 1f
+        var maxX = 0f
+        var minY = 1f
+        var maxY = 0f
+        for (p in lm) {
+            if (p.x() < minX) minX = p.x()
+            if (p.x() > maxX) maxX = p.x()
+            if (p.y() < minY) minY = p.y()
+            if (p.y() > maxY) maxY = p.y()
+        }
+        val boxSpan = maxOf(maxX - minX, maxY - minY)
+        val wristToMiddle = dist(wrist, middleTip)
+        val wristToIndex = dist(wrist, indexTip)
+        val fullHandSize = maxOf(boxSpan, wristToMiddle, wristToIndex).coerceAtLeast(0.08f)
+
+        // Gesto de "rock" (Homem-Aranha): indicador + mindinho esticados, medio + anelar dobrados
         val indexExtended = dist(wrist, Point2D(lm[8].x(), lm[8].y())) >
             dist(wrist, Point2D(lm[6].x(), lm[6].y())) * 1.12f
         val pinkyExtended = dist(wrist, Point2D(lm[20].x(), lm[20].y())) >
@@ -261,9 +276,10 @@ class VisionAnalyzer(
         return HandTrackingData(
             wrist = wrist,
             palmCenter = palmCenter,
+            middleTip = middleTip,
             indexTip = indexTip,
             pinkyTip = pinkyTip,
-            handRadius = handRadius,
+            fullHandSize = fullHandSize,
             isRockGesture = isRock
         )
     }

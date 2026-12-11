@@ -28,7 +28,14 @@ enum class HeroType(
         primaryColor = Color(0xFFFF1744),
         secondaryColor = Color(0xFF00B0FF),
         accentColor = Color(0xFFFFFFFF),
-        description = "Máscara vermelha e azul com estrelinhas + luvas do Spidey"
+        description = "Máscara vermelha com teias + luvas vermelhas do Spidey"
+    ),
+    CAP(
+        displayName = "Cap",
+        primaryColor = Color(0xFF1E4E9A),
+        secondaryColor = Color(0xFFD32F2F),
+        accentColor = Color(0xFFFFFFFF),
+        description = "Máscara azul com A + escudo grande com estrela na mão"
     ),
     BATMAN(
         displayName = "Batman",
@@ -42,7 +49,7 @@ enum class HeroType(
         primaryColor = Color(0xFF2E7D32),
         secondaryColor = Color(0xFF6A1B9A),
         accentColor = Color(0xFF76FF03),
-        description = "Máscara verde e roxa + aura e punhos gigantes verdes"
+        description = "Máscara verde e roxa + luvas verdes do Hulk"
     )
 }
 
@@ -63,7 +70,7 @@ data class ParentSettings(
     val powerFlightEnabled: Boolean = true,
     val powerMuscleGreenEnabled: Boolean = true,
     val powerBigStrongEnabled: Boolean = true,
-    val timeoutMinutes: Int = 3,
+    val timeoutSeconds: Int = 180,
     val sensitivity: ChewSensitivity = ChewSensitivity.EASY
 )
 
@@ -86,9 +93,10 @@ data class FaceTrackingData(
 data class HandTrackingData(
     val wrist: Point2D,
     val palmCenter: Point2D,
+    val middleTip: Point2D,
     val indexTip: Point2D,
     val pinkyTip: Point2D,
-    val handRadius: Float,
+    val fullHandSize: Float,
     val isRockGesture: Boolean
 )
 
