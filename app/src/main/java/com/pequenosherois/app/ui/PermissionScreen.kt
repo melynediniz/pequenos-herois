@@ -37,7 +37,7 @@ fun PermissionScreen(onRequestCameraPermission: () -> Unit) {
         )
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "Precisamos da câmera frontal para transformar o rostinho em super-herói enquanto ele se alimenta. Tudo funciona 100% offline no celular.",
+            text = "Precisamos da câmera frontal para colocar os adereços de super-herói enquanto ele se alimenta. Tudo funciona 100% offline no celular.",
             fontSize = 16.sp,
             color = Color.White,
             textAlign = TextAlign.Center

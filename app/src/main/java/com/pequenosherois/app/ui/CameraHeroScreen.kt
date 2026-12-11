@@ -6,6 +6,8 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -64,19 +67,17 @@ fun CameraHeroScreen() {
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showParentSheet by remember { mutableStateOf(false) }
 
-    // Controle de segurar 3 segundos para abrir a Area dos Pais
     var isHoldingParentButton by remember { mutableStateOf(false) }
     var parentHoldProgress by remember { mutableFloatStateOf(0f) }
 
-    // Atualiza relogio a cada 500ms para o cronometro de 3 minutos
+    // Atualiza relogio continuamente (suave para a animacao de teia na tela)
     LaunchedEffect(Unit) {
         while (true) {
             nowMs = System.currentTimeMillis()
-            delay(500L)
+            delay(50L)
         }
     }
 
-    // Progresso de 3 segundos no botao dos pais
     LaunchedEffect(isHoldingParentButton) {
         if (isHoldingParentButton) {
             val start = System.currentTimeMillis()
@@ -100,6 +101,13 @@ fun CameraHeroScreen() {
     val remainingMs = (timeoutMs - (nowMs - lastHeroActivationMs)).coerceAtLeast(0L)
     val isHeroModeActive = lastHeroActivationMs > 0L && remainingMs > 0L
     val energyFraction = if (isHeroModeActive) (remainingMs.toFloat() / timeoutMs.toFloat()).coerceIn(0f, 1f) else 0f
+
+    // Efeito de crescimento suave quando o poder "Ficar grande e musculoso" ativa!
+    val bigScale by animateFloatAsState(
+        targetValue = if (isHeroModeActive && frameState.activePowers.isBigStrong) 1.18f else 1.0f,
+        animationSpec = tween(durationMillis = 350),
+        label = "bigScale"
+    )
 
     val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
     val visionAnalyzer = remember {
@@ -129,54 +137,60 @@ fun CameraHeroScreen() {
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // 1. Preview da Camera Frontal (Vertical)
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                val previewView = PreviewView(ctx).apply {
-                    scaleType = PreviewView.ScaleType.FILL_CENTER
-                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                }
-
-                val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
-                cameraProviderFuture.addListener({
-                    try {
-                        val cameraProvider = cameraProviderFuture.get()
-                        val preview = Preview.Builder().build().also {
-                            it.setSurfaceProvider(previewView.surfaceProvider)
-                        }
-                        val imageAnalysis = ImageAnalysis.Builder()
-                            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                            .build()
-                            .also {
-                                it.setAnalyzer(cameraExecutor, visionAnalyzer)
-                            }
-
-                        cameraProvider.unbindAll()
-                        cameraProvider.bindToLifecycle(
-                            lifecycleOwner,
-                            CameraSelector.DEFAULT_FRONT_CAMERA,
-                            preview,
-                            imageAnalysis
-                        )
-                    } catch (e: Exception) {
-                        Log.e("CameraHeroScreen", "Erro ao iniciar camera", e)
+        // Container da camera + overlay que cresce junto no poder "Ficar grande e musculoso"
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer(scaleX = bigScale, scaleY = bigScale)
+        ) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    val previewView = PreviewView(ctx).apply {
+                        scaleType = PreviewView.ScaleType.FILL_CENTER
+                        implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                     }
-                }, ContextCompat.getMainExecutor(ctx))
 
-                previewView
-            }
-        )
+                    val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
+                    cameraProviderFuture.addListener({
+                        try {
+                            val cameraProvider = cameraProviderFuture.get()
+                            val preview = Preview.Builder().build().also {
+                                it.setSurfaceProvider(previewView.surfaceProvider)
+                            }
+                            val imageAnalysis = ImageAnalysis.Builder()
+                                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                                .build()
+                                .also {
+                                    it.setAnalyzer(cameraExecutor, visionAnalyzer)
+                                }
 
-        // 2. Camada de Realidade Aumentada (Mascara, Capa, Ceu Azul, Teia, Muque Verde)
-        HeroOverlayCanvas(
-            frameState = frameState,
-            selectedHero = settings.selectedHero,
-            isHeroModeActive = isHeroModeActive,
-            modifier = Modifier.fillMaxSize()
-        )
+                            cameraProvider.unbindAll()
+                            cameraProvider.bindToLifecycle(
+                                lifecycleOwner,
+                                CameraSelector.DEFAULT_FRONT_CAMERA,
+                                preview,
+                                imageAnalysis
+                            )
+                        } catch (e: Exception) {
+                            Log.e("CameraHeroScreen", "Erro ao iniciar camera", e)
+                        }
+                    }, ContextCompat.getMainExecutor(ctx))
 
-        // 3. Barra superior: Energia de Heroi + Botao discreto dos Pais (segurar 3s)
+                    previewView
+                }
+            )
+
+            HeroOverlayCanvas(
+                frameState = frameState,
+                selectedHero = settings.selectedHero,
+                isHeroModeActive = isHeroModeActive,
+                nowMs = nowMs,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // Barra superior: Energia de Heroi + Botao discreto dos Pais (segurar 3s)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -227,7 +241,6 @@ fun CameraHeroScreen() {
                 )
             }
 
-            // Botao discreto dos Pais (segurar 3 segundos)
             Box(
                 modifier = Modifier
                     .size(48.dp)
@@ -261,7 +274,7 @@ fun CameraHeroScreen() {
             }
         }
 
-        // 4. Mensagem ludica discreta na base da tela
+        // Mensagem ludica na base
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)

@@ -19,7 +19,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -66,7 +65,6 @@ fun ParentsSettingsSheet(
                 color = Color.White
             )
 
-            // 1. Escolha do Heroi
             Text(
                 text = "Escolha o Herói",
                 fontSize = 16.sp,
@@ -81,7 +79,7 @@ fun ParentsSettingsSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (isSelected) hero.primaryColor.copy(alpha = 0.35f) else Color(0xFF1A2F47))
+                            .background(if (isSelected) hero.primaryColor.copy(alpha = 0.38f) else Color(0xFF1A2F47))
                             .border(
                                 width = if (isSelected) 2.dp else 1.dp,
                                 color = if (isSelected) hero.accentColor else Color(0xFF2D4866),
@@ -116,7 +114,6 @@ fun ParentsSettingsSheet(
                 }
             }
 
-            // 2. Poderes liberados pelos pais
             Text(
                 text = "Poderes Liberados",
                 fontSize = 16.sp,
@@ -125,8 +122,8 @@ fun ParentsSettingsSheet(
             )
 
             PowerToggleRow(
-                title = "Teia saindo das mãos",
-                subtitle = "Ativa ao estender as mãos para a câmera",
+                title = "Teia na tela (gesto de rock 🤘)",
+                subtitle = "Lança teia aberta na câmera ao fazer o gesto com a mão",
                 checked = settings.powerWebEnabled,
                 onCheckedChange = { onUpdateSettings(settings.copy(powerWebEnabled = it)) }
             )
@@ -137,13 +134,18 @@ fun ParentsSettingsSheet(
                 onCheckedChange = { onUpdateSettings(settings.copy(powerFlightEnabled = it)) }
             )
             PowerToggleRow(
+                title = "Ficar grande e musculoso",
+                subtitle = "Braços gigantes e superforça ao fazer muque",
+                checked = settings.powerBigStrongEnabled,
+                onCheckedChange = { onUpdateSettings(settings.copy(powerBigStrongEnabled = it)) }
+            )
+            PowerToggleRow(
                 title = "Ficar verde no muque",
-                subtitle = "Ativa quando a criança faz muque com os braços",
+                subtitle = "Aura e punhos verdes de superforça ao fazer muque",
                 checked = settings.powerMuscleGreenEnabled,
                 onCheckedChange = { onUpdateSettings(settings.copy(powerMuscleGreenEnabled = it)) }
             )
 
-            // 3. Tempo sem mastigar
             Text(
                 text = "Voltar ao normal sem mastigar: ${settings.timeoutMinutes} min",
                 fontSize = 16.sp,
@@ -157,7 +159,6 @@ fun ParentsSettingsSheet(
                 steps = 3
             )
 
-            // 4. Sensibilidade da mastigacao
             Text(
                 text = "Sensibilidade da mastigação",
                 fontSize = 16.sp,
@@ -179,11 +180,7 @@ fun ParentsSettingsSheet(
                         )
                     ) {
                         Text(
-                            text = when (sens) {
-                                ChewSensitivity.EASY -> "Fácil"
-                                ChewSensitivity.NORMAL -> "Normal"
-                                ChewSensitivity.PRECISE -> "Precisa"
-                            },
+                            text = sens.label,
                             fontSize = 12.sp,
                             maxLines = 1
                         )
@@ -193,7 +190,6 @@ fun ParentsSettingsSheet(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // Botao para testar o visual sem precisar mastigar
             Button(
                 onClick = {
                     onTestHeroNow()

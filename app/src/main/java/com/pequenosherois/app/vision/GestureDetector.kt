@@ -1,32 +1,68 @@
 package com.pequenosherois.app.vision
 
 import com.pequenosherois.app.model.ActivePowersState
+import com.pequenosherois.app.model.HandTrackingData
 import com.pequenosherois.app.model.ParentSettings
 import com.pequenosherois.app.model.Point2D
 import com.pequenosherois.app.model.PoseTrackingData
+import com.pequenosherois.app.model.WebShotState
 import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
- * Identifica os gestos corporais que disparam poderes de super-heroi:
- * 1) Voo: bracos esticados abertos (aviao) ou erguidos para cima.
- * 2) Muque (Ficar Verde): cotovelos levantados e pulsos dobrados perto dos ombros.
- * 3) Teia das maos: pulso/mao estendido a frente ou para os lados na altura do peito/ombro.
+ * Detecta os 4 poderes ativados por gestos (somente quando o Modo Heroi esta ativo):
+ * 1) Teia na tela: gesto de "rock" (indicador + mindinho esticados, medio + anelar dobrados).
+ * 2) Voo (Ceu Azul): bracos esticados para cima ou abertos para os lados.
+ * 3) Ficar verde no muque: bracos flexionados fazendo muque.
+ * 4) Ficar grande e musculoso: bracos flexionados fazendo muque.
  */
 class GestureDetector {
 
     private var lastFlightMs = 0L
     private var lastMuscleMs = 0L
-    private var lastWebMs = 0L
+    private var activeWebShot: WebShotState? = null
+    private var lastRockTriggerMs = 0L
 
     fun detect(
         pose: PoseTrackingData?,
+        hands: List<HandTrackingData>,
         settings: ParentSettings,
         heroModeActive: Boolean,
         nowMs: Long
     ): ActivePowersState {
-        if (!heroModeActive || pose == null) {
+        if (!heroModeActive) {
+            activeWebShot = null
             return ActivePowersState()
+        }
+
+        // 1. TEIA LANCADA NA CAMERA (apenas no gesto de "rock" com a mao)
+        if (settings.powerWebEnabled) {
+            val rockHand = hands.firstOrNull { it.isRockGesture }
+            if (rockHand != null && (nowMs - lastRockTriggerMs > 650L)) {
+                lastRockTriggerMs = nowMs
+                // Alvo levemente deslocado em direcao ao centro/topo da tela ("grudado na lente")
+                val targetX = (rockHand.palmCenter.x * 0.45f + 0.5f * 0.55f).coerceIn(0.22f, 0.78f)
+                val targetY = (rockHand.palmCenter.y * 0.40f + 0.36f * 0.60f).coerceIn(0.20f, 0.65f)
+                activeWebShot = WebShotState(
+                    origin = rockHand.palmCenter,
+                    target = Point2D(targetX, targetY),
+                    triggeredAtMs = nowMs
+                )
+            } else if (rockHand != null && activeWebShot != null) {
+                // Atualiza a origem da teia acompanhando a mao enquanto o disparo esta ativo
+                activeWebShot = activeWebShot?.copy(origin = rockHand.palmCenter)
+            }
+
+            // Mantem a teia aberta na tela por 1.5 segundo apos o gesto
+            if (activeWebShot != null && (nowMs - activeWebShot!!.triggeredAtMs) > 1_500L) {
+                activeWebShot = null
+            }
+        } else {
+            activeWebShot = null
+        }
+
+        if (pose == null) {
+            return ActivePowersState(webShot = activeWebShot)
         }
 
         val ls = pose.leftShoulder
@@ -42,10 +78,9 @@ class GestureDetector {
             0.25f
         }
 
-        // 1. MUQUE DE BRACO (Ficar Verde):
-        // Cotovelos abertos/elevados e pulsos dobrados proximos aos ombros/cabeca
+        // 2. MUQUE DE BRACO (ativa "Ficar verde" e/ou "Ficar grande e musculoso")
         var flexingNow = false
-        if (settings.powerMuscleGreenEnabled) {
+        if (settings.powerMuscleGreenEnabled || settings.powerBigStrongEnabled) {
             val leftFlex = isArmFlexed(ls, le, lw, shoulderWidth)
             val rightFlex = isArmFlexed(rs, re, rw, shoulderWidth)
             if (leftFlex || rightFlex) {
@@ -53,19 +88,19 @@ class GestureDetector {
                 lastMuscleMs = nowMs
             }
         }
-        val isFlexingGreen = settings.powerMuscleGreenEnabled &&
-            (flexingNow || (lastMuscleMs > 0L && nowMs - lastMuscleMs < 1_800L))
+        val muscleActive = flexingNow || (lastMuscleMs > 0L && nowMs - lastMuscleMs < 2_200L)
+        val isFlexingGreen = settings.powerMuscleGreenEnabled && muscleActive
+        val isBigStrong = settings.powerBigStrongEnabled && muscleActive
 
-        // 2. VOO (Ceu Azul):
-        // Bracos esticados para cima (Superman) OU abertos bem largos para os lados
+        // 3. VOO (Ceu Azul): bracos esticados para cima ou abertos para os lados
         var flyingNow = false
         if (settings.powerFlightEnabled && !flexingNow) {
             val leftUp = ls != null && lw != null && lw.y < ls.y - shoulderWidth * 0.55f
             val rightUp = rs != null && rw != null && rw.y < rs.y - shoulderWidth * 0.55f
             val armsWide = ls != null && rs != null && lw != null && rw != null &&
-                abs(lw.x - rw.x) > shoulderWidth * 2.15f &&
-                abs(lw.y - ls.y) < shoulderWidth * 0.9f &&
-                abs(rw.y - rs.y) < shoulderWidth * 0.9f
+                abs(lw.x - rw.x) > shoulderWidth * 2.10f &&
+                abs(lw.y - ls.y) < shoulderWidth * 0.90f &&
+                abs(rw.y - rs.y) < shoulderWidth * 0.90f
 
             if ((leftUp && rightUp) || armsWide) {
                 flyingNow = true
@@ -75,37 +110,11 @@ class GestureDetector {
         val isFlying = settings.powerFlightEnabled &&
             (flyingNow || (lastFlightMs > 0L && nowMs - lastFlightMs < 2_200L))
 
-        // 3. TEIA SAINDO DAS MAOS:
-        // Quando qualquer pulso sobe para a area visivel da camera (acima da linha baixa dos ombros)
-        // sem estar em pose de muque.
-        var webLeft: Point2D? = null
-        var webRight: Point2D? = null
-        if (settings.powerWebEnabled && !flexingNow) {
-            if (lw != null && ls != null && lw.y < ls.y + shoulderWidth * 0.45f) {
-                val distShoulderWrist = hypot((lw.x - ls.x).toDouble(), (lw.y - ls.y).toDouble()).toFloat()
-                if (distShoulderWrist > shoulderWidth * 0.55f) {
-                    webLeft = lw
-                }
-            }
-            if (rw != null && rs != null && rw.y < rs.y + shoulderWidth * 0.45f) {
-                val distShoulderWrist = hypot((rw.x - rs.x).toDouble(), (rw.y - rs.y).toDouble()).toFloat()
-                if (distShoulderWrist > shoulderWidth * 0.55f) {
-                    webRight = rw
-                }
-            }
-            if (webLeft != null || webRight != null) {
-                lastWebMs = nowMs
-            }
-        }
-        val isShootingWeb = settings.powerWebEnabled &&
-            (webLeft != null || webRight != null || (lastWebMs > 0L && nowMs - lastWebMs < 900L))
-
         return ActivePowersState(
-            isShootingWeb = isShootingWeb,
-            webOriginLeft = webLeft,
-            webOriginRight = webRight,
+            webShot = activeWebShot,
             isFlying = isFlying,
-            isFlexingGreen = isFlexingGreen
+            isFlexingGreen = isFlexingGreen,
+            isBigStrong = isBigStrong
         )
     }
 
@@ -117,12 +126,12 @@ class GestureDetector {
     ): Boolean {
         if (shoulder == null || elbow == null || wrist == null) return false
         val elbowRaised = elbow.y < shoulder.y + shoulderWidth * 0.45f
-        val wristAboveElbow = wrist.y < elbow.y - shoulderWidth * 0.12f
+        val wristAboveElbow = wrist.y < elbow.y - shoulderWidth * 0.10f
         val wristNearShoulder = hypot(
             (wrist.x - shoulder.x).toDouble(),
             (wrist.y - shoulder.y).toDouble()
-        ).toFloat() < shoulderWidth * 0.95f
-        val elbowOut = abs(elbow.x - shoulder.x) > shoulderWidth * 0.35f
+        ).toFloat() < shoulderWidth * 1.05f
+        val elbowOut = abs(elbow.x - shoulder.x) > shoulderWidth * 0.30f
         return elbowRaised && wristAboveElbow && wristNearShoulder && elbowOut
     }
 }

@@ -7,16 +7,20 @@ import android.util.Log
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import com.google.mediapipe.framework.image.BitmapImageBuilder
+import com.google.mediapipe.tasks.components.containers.NormalizedLandmark
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
+import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
 import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarker
 import com.pequenosherois.app.model.FaceTrackingData
+import com.pequenosherois.app.model.HandTrackingData
 import com.pequenosherois.app.model.ParentSettings
 import com.pequenosherois.app.model.Point2D
 import com.pequenosherois.app.model.PoseTrackingData
 import com.pequenosherois.app.model.VisionFrameState
 import kotlin.math.abs
+import kotlin.math.hypot
 
 class VisionAnalyzer(
     context: Context,
@@ -27,27 +31,22 @@ class VisionAnalyzer(
 
     private var faceLandmarker: FaceLandmarker? = null
     private var poseLandmarker: PoseLandmarker? = null
+    private var handLandmarker: HandLandmarker? = null
     private val chewingDetector = ChewingDetector()
     private val gestureDetector = GestureDetector()
 
     private var frameCounter = 0
     private var lastPose: PoseTrackingData? = null
+    private var lastHands: List<HandTrackingData> = emptyList()
     private var lastChewTimestampMs = 0L
-
-    // Indices do contorno oval do rosto no MediaPipe Face Mesh (478 pontos)
-    private val faceOvalIndices = listOf(
-        10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288,
-        397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136,
-        172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109
-    )
 
     init {
         try {
-            val faceBaseOptions = BaseOptions.builder()
+            val faceBase = BaseOptions.builder()
                 .setModelAssetPath("face_landmarker.task")
                 .build()
             val faceOptions = FaceLandmarker.FaceLandmarkerOptions.builder()
-                .setBaseOptions(faceBaseOptions)
+                .setBaseOptions(faceBase)
                 .setRunningMode(RunningMode.IMAGE)
                 .setNumFaces(1)
                 .setOutputFaceBlendshapes(true)
@@ -60,11 +59,11 @@ class VisionAnalyzer(
         }
 
         try {
-            val poseBaseOptions = BaseOptions.builder()
+            val poseBase = BaseOptions.builder()
                 .setModelAssetPath("pose_landmarker_lite.task")
                 .build()
             val poseOptions = PoseLandmarker.PoseLandmarkerOptions.builder()
-                .setBaseOptions(poseBaseOptions)
+                .setBaseOptions(poseBase)
                 .setRunningMode(RunningMode.IMAGE)
                 .setNumPoses(1)
                 .setMinPoseDetectionConfidence(0.4f)
@@ -73,6 +72,22 @@ class VisionAnalyzer(
             poseLandmarker = PoseLandmarker.createFromOptions(context, poseOptions)
         } catch (e: Exception) {
             Log.e("VisionAnalyzer", "Erro ao inicializar PoseLandmarker", e)
+        }
+
+        try {
+            val handBase = BaseOptions.builder()
+                .setModelAssetPath("hand_landmarker.task")
+                .build()
+            val handOptions = HandLandmarker.HandLandmarkerOptions.builder()
+                .setBaseOptions(handBase)
+                .setRunningMode(RunningMode.IMAGE)
+                .setNumHands(2)
+                .setMinHandDetectionConfidence(0.4f)
+                .setMinHandPresenceConfidence(0.4f)
+                .build()
+            handLandmarker = HandLandmarker.createFromOptions(context, handOptions)
+        } catch (e: Exception) {
+            Log.e("VisionAnalyzer", "Erro ao inicializar HandLandmarker", e)
         }
     }
 
@@ -94,6 +109,7 @@ class VisionAnalyzer(
             var faceData: FaceTrackingData? = null
             var isChewingNow = false
 
+            // 1. Rosto + Mastigacao (todos os frames)
             faceLandmarker?.detect(mpImage)?.let { result ->
                 val landmarks = result.faceLandmarks().firstOrNull()
                 if (landmarks != null && landmarks.size >= 468) {
@@ -107,7 +123,6 @@ class VisionAnalyzer(
                         }
                     }
 
-                    // Fallback geometrico usando abertura entre labio superior (13) e inferior (14)
                     val faceHeight = abs(landmarks[152].y() - landmarks[10].y()).coerceAtLeast(0.05f)
                     val lipGap = abs(landmarks[14].y() - landmarks[13].y()) / faceHeight
                     val effectiveJawScore = maxOf(jawOpen, lipGap * 1.4f)
@@ -119,10 +134,6 @@ class VisionAnalyzer(
                     )
                     if (isChewingNow) {
                         lastChewTimestampMs = nowMs
-                    }
-
-                    val outline = faceOvalIndices.map { idx ->
-                        Point2D(landmarks[idx].x(), landmarks[idx].y())
                     }
 
                     faceData = FaceTrackingData(
@@ -138,20 +149,27 @@ class VisionAnalyzer(
                             (landmarks[362].x() + landmarks[263].x()) / 2f,
                             (landmarks[386].y() + landmarks[374].y()) / 2f
                         ),
+                        leftEyeOuter = Point2D(landmarks[33].x(), landmarks[33].y()),
+                        rightEyeOuter = Point2D(landmarks[263].x(), landmarks[263].y()),
                         noseTip = Point2D(landmarks[1].x(), landmarks[1].y()),
                         mouthCenter = Point2D(
                             (landmarks[13].x() + landmarks[14].x()) / 2f,
                             (landmarks[13].y() + landmarks[14].y()) / 2f
                         ),
-                        faceOutline = outline,
                         jawOpenScore = effectiveJawScore
                     )
                 }
             }
 
-            // Roda Pose a cada 2 frames para manter fluidez alta em qualquer celular
+            // 2. Alterna Maos (frames pares) e Pose (frames impares) para manter alta fluidez
             frameCounter++
             if (frameCounter % 2 == 0) {
+                handLandmarker?.detect(mpImage)?.let { handResult ->
+                    lastHands = handResult.landmarks().mapNotNull { lm ->
+                        if (lm.size >= 21) parseHand(lm) else null
+                    }
+                }
+            } else {
                 poseLandmarker?.detect(mpImage)?.let { poseResult ->
                     val lm = poseResult.landmarks().firstOrNull()
                     if (lm != null && lm.size >= 17) {
@@ -177,6 +195,7 @@ class VisionAnalyzer(
             val heroActive = isHeroModeActive() || isChewingNow
             val powers = gestureDetector.detect(
                 pose = lastPose,
+                hands = lastHands,
                 settings = settings,
                 heroModeActive = heroActive,
                 nowMs = nowMs
@@ -184,9 +203,11 @@ class VisionAnalyzer(
 
             val status = when {
                 faceData == null -> "Mostre seu rostinho na câmera!"
+                powers.webShot != null -> "THWIP! TEIA NA TELA!"
                 powers.isFlying -> "VOANDO NO CÉU AZUL!"
+                powers.isBigStrong && powers.isFlexingGreen -> "GIGANTE VERDE SUPER FORTE!"
+                powers.isBigStrong -> "SUPER GRANDE E MUSCULOSO!"
                 powers.isFlexingGreen -> "SUPER FORÇA VERDE!"
-                powers.isShootingWeb -> "TEIA DE HERÓI!"
                 isChewingNow -> "Nham nham! Energia de herói!"
                 heroActive -> "Modo ${settings.selectedHero.displayName} ativo!"
                 else -> "Dê uma mordidinha para virar herói!"
@@ -197,6 +218,7 @@ class VisionAnalyzer(
                     imageWidth = rotatedMirrored.width,
                     imageHeight = rotatedMirrored.height,
                     face = faceData,
+                    hands = lastHands,
                     pose = lastPose,
                     isChewingNow = isChewingNow,
                     chewDetectedTimestampMs = lastChewTimestampMs,
@@ -213,12 +235,48 @@ class VisionAnalyzer(
         }
     }
 
+    private fun parseHand(lm: List<NormalizedLandmark>): HandTrackingData {
+        val wrist = Point2D(lm[0].x(), lm[0].y())
+        val palmCenter = Point2D(
+            (lm[0].x() + lm[5].x() + lm[9].x() + lm[13].x() + lm[17].x()) / 5f,
+            (lm[0].y() + lm[5].y() + lm[9].y() + lm[13].y() + lm[17].y()) / 5f
+        )
+        val indexTip = Point2D(lm[8].x(), lm[8].y())
+        val pinkyTip = Point2D(lm[20].x(), lm[20].y())
+        val handRadius = dist(wrist, Point2D(lm[9].x(), lm[9].y())).coerceAtLeast(0.04f)
+
+        // Verifica se indicador (8) e mindinho (20) estao esticados,
+        // e medio (12) + anelar (16) estao dobrados -> gesto de "rock" (Homem-Aranha)
+        val indexExtended = dist(wrist, Point2D(lm[8].x(), lm[8].y())) >
+            dist(wrist, Point2D(lm[6].x(), lm[6].y())) * 1.12f
+        val pinkyExtended = dist(wrist, Point2D(lm[20].x(), lm[20].y())) >
+            dist(wrist, Point2D(lm[18].x(), lm[18].y())) * 1.10f
+        val middleCurled = dist(wrist, Point2D(lm[12].x(), lm[12].y())) <
+            dist(wrist, Point2D(lm[10].x(), lm[10].y())) * 1.05f
+        val ringCurled = dist(wrist, Point2D(lm[16].x(), lm[16].y())) <
+            dist(wrist, Point2D(lm[14].x(), lm[14].y())) * 1.05f
+
+        val isRock = indexExtended && pinkyExtended && middleCurled && ringCurled
+
+        return HandTrackingData(
+            wrist = wrist,
+            palmCenter = palmCenter,
+            indexTip = indexTip,
+            pinkyTip = pinkyTip,
+            handRadius = handRadius,
+            isRockGesture = isRock
+        )
+    }
+
+    private fun dist(a: Point2D, b: Point2D): Float {
+        return hypot((a.x - b.x).toDouble(), (a.y - b.y).toDouble()).toFloat()
+    }
+
     private fun prepareFrontCameraBitmap(source: Bitmap, rotationDegrees: Int): Bitmap {
         val targetMaxDim = 480f
         val scale = (targetMaxDim / maxOf(source.width, source.height)).coerceAtMost(1f)
         val matrix = Matrix().apply {
             postRotate(rotationDegrees.toFloat())
-            // Espelha horizontalmente para coincidir com a camera frontal (espelho)
             postScale(-scale, scale)
         }
         return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
@@ -228,6 +286,7 @@ class VisionAnalyzer(
         try {
             faceLandmarker?.close()
             poseLandmarker?.close()
+            handLandmarker?.close()
         } catch (_: Exception) {
         }
     }
